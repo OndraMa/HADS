@@ -1,0 +1,64 @@
+name: "HEDS - Home Energy Diagnostic Suite"
+description: "Diagnostika a kalibrační workflow elektroměru s confidence a synchronizací HA helperů."
+version: "1.4.1"
+slug: "heds"
+init: false
+arch:
+  - aarch64
+  - amd64
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8100
+panel_icon: "mdi:meter-electric-outline"
+panel_title: "HEDS"
+homeassistant_api: true
+hassio_api: true
+options:
+  raw_energy_entity: "sensor.elektromer_souhrn_dodavky"
+  corrected_energy_entity: "sensor.elektromer_kwh_srovnane"
+  power_entity: "sensor.vykon_celkem"
+  physical_input_entity: "input_number.elektromer_fyzicky_odecet"
+  calibrate_button_entity: "input_button.elektromer_kalibrovat"
+  active_factor_entity: "input_number.elektromer_aktivni_koeficient"
+  calibration_physical_entity: "input_number.elektromer_kalibrace_fyzicky"
+  calibration_raw_entity: "input_number.elektromer_kalibrace_raw"
+  sample_seconds: 10
+  event_poll_seconds: 5
+  max_fresh_gap_seconds: 120
+  min_interval_kwh: 10.0
+  rolling_intervals: 5
+  factor_min: 0.97
+  factor_max: 1.07
+  quirk_energy_divisor: 100
+  publish_ha_sensors: true
+  auto_apply_to_helpers: true
+  power_quality_good_pct: 95.0
+  power_quality_high_pct: 98.0
+  power_runtime_min_pct: 95.0
+  power_rolling_intervals: 5
+  power_consistency_tolerance: 0.01
+schema:
+  raw_energy_entity: str
+  corrected_energy_entity: str
+  power_entity: str
+  physical_input_entity: str
+  calibrate_button_entity: str
+  active_factor_entity: str
+  calibration_physical_entity: str
+  calibration_raw_entity: str
+  sample_seconds: int(5,300)
+  event_poll_seconds: int(2,60)
+  max_fresh_gap_seconds: int(20,1800)
+  min_interval_kwh: float(0.1,10000)
+  rolling_intervals: int(1,20)
+  factor_min: float(0.5,1.5)
+  factor_max: float(0.5,1.5)
+  quirk_energy_divisor: int(1,100000)
+  publish_ha_sensors: bool
+  auto_apply_to_helpers: bool
+  power_quality_good_pct: float(80,100)
+  power_quality_high_pct: float(80,100)
+  power_runtime_min_pct: float(80,100)
+  power_rolling_intervals: int(1,20)
+  power_consistency_tolerance: float(0.001,0.1)
