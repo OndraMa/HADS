@@ -1,0 +1,125 @@
+# HEDS 1.3.1 persistent Home Assistant bridge
+# Helper entities store values written by the HEDS App.
+# Template sensors have unique_id, so they are real registered HA entities.
+
+input_number:
+  heds_kalibracni_koeficient_data:
+    name: HEDS kalibrační koeficient data
+    min: 0.5
+    max: 1.5
+    step: 0.000001
+    mode: box
+
+  heds_odchylka_raw_procent_data:
+    name: HEDS odchylka raw procent data
+    min: -50
+    max: 50
+    step: 0.0001
+    mode: box
+
+  heds_integracni_koeficient_data:
+    name: HEDS integrační koeficient data
+    min: 0.5
+    max: 1.5
+    step: 0.000001
+    mode: box
+
+  heds_integrace_vykonu_data:
+    name: HEDS integrace výkonu data
+    min: 0
+    max: 9999999
+    step: 0.00001
+    unit_of_measurement: kWh
+    mode: box
+
+  heds_stari_vykonoveho_reportu_data:
+    name: HEDS stáří výkonového reportu data
+    min: 0
+    max: 86400
+    step: 0.1
+    unit_of_measurement: s
+    mode: box
+
+  heds_posledni_fyzicky_odecet_data:
+    name: HEDS poslední fyzický odečet data
+    min: 0
+    max: 9999999
+    step: 0.001
+    unit_of_measurement: kWh
+    mode: box
+
+input_text:
+  heds_duvera_data:
+    name: HEDS důvěra data
+    max: 32
+
+  heds_duvera_vykonu_data:
+    name: HEDS důvěra výkonu data
+    max: 32
+
+  heds_freshness_vykonu_data:
+    name: HEDS freshness výkonu data
+    max: 32
+
+  heds_diagnostika_data:
+    name: HEDS diagnostika data
+    max: 128
+
+  heds_posledni_kalibrace_schvalena_data:
+    name: HEDS poslední kalibrace schválena data
+    max: 16
+
+template:
+  - sensor:
+      - name: "HEDS kalibrační koeficient"
+        unique_id: heds_kalibracni_koeficient
+        state: "{{ states('input_number.heds_kalibracni_koeficient_data') | float(0) | round(6) }}"
+
+      - name: "HEDS odchylka raw procent"
+        unique_id: heds_odchylka_raw_procent
+        unit_of_measurement: "%"
+        state: "{{ states('input_number.heds_odchylka_raw_procent_data') | float(0) | round(4) }}"
+
+      - name: "HEDS integrační koeficient"
+        unique_id: heds_integracni_koeficient
+        state: "{{ states('input_number.heds_integracni_koeficient_data') | float(0) | round(6) }}"
+
+      - name: "HEDS integrace výkonu"
+        unique_id: heds_integrace_vykonu
+        unit_of_measurement: "kWh"
+        device_class: energy
+        state_class: total
+        state: "{{ states('input_number.heds_integrace_vykonu_data') | float(0) | round(5) }}"
+
+      - name: "HEDS stáří výkonového reportu"
+        unique_id: heds_stari_vykonoveho_reportu
+        unit_of_measurement: "s"
+        device_class: duration
+        state_class: measurement
+        state: "{{ states('input_number.heds_stari_vykonoveho_reportu_data') | float(0) | round(1) }}"
+
+      - name: "HEDS poslední fyzický odečet"
+        unique_id: heds_posledni_fyzicky_odecet
+        unit_of_measurement: "kWh"
+        device_class: energy
+        state: "{{ states('input_number.heds_posledni_fyzicky_odecet_data') | float(0) | round(3) }}"
+
+      - name: "HEDS důvěra"
+        unique_id: heds_duvera
+        state: "{{ states('input_text.heds_duvera_data') }}"
+
+      - name: "HEDS důvěra výkonu"
+        unique_id: heds_duvera_vykonu
+        state: "{{ states('input_text.heds_duvera_vykonu_data') }}"
+
+      - name: "HEDS freshness výkonu"
+        unique_id: heds_freshness_vykonu
+        state: "{{ states('input_text.heds_freshness_vykonu_data') }}"
+
+      - name: "HEDS diagnostika"
+        unique_id: heds_diagnostika
+        state: "{{ states('input_text.heds_diagnostika_data') }}"
+
+      - name: "HEDS poslední kalibrace schválena"
+        unique_id: heds_posledni_kalibrace_schvalena
+        state: "{{ states('input_text.heds_posledni_kalibrace_schvalena_data') }}"
