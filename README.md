@@ -6,7 +6,7 @@ Vlastní nástroje pro Home Assistant OS (Raspberry Pi 4). Všechno je přímo t
 
 | Složka | Poslední verze | Co to je | Instalátor |
 |---|---|---|---|
-| **[HADS](HADS/)** | **1.7.2** | Diagnostický „první důstojník“: nálezy, případy, příčiny, opravy po schválení, Claude | [HADS_install_1.7.2.sh](HADS/KE_STAZENI/HADS_install_1.7.2.sh) |
+| **[HADS](HADS/)** | **1.7.3** | Diagnostický „první důstojník“: nálezy, případy, příčiny, opravy po schválení, Claude | [HADS_install_1.7.3.sh](HADS/KE_STAZENI/HADS_install_1.7.3.sh) |
 | **[HEDS](HEDS/)** | **1.4.2** | Home Energy Diagnostic Suite – kalibrace a diagnostika elektroměru | [HEDS_update_1.4.2.sh](HEDS/VERZE/1.4.2/HEDS_update_1.4.2.sh) |
 
 Instalace: soubor nahraj do `/config`, v terminálu HAOS spusť `bash /config/<soubor>.sh --install`, pak v obchodě s aplikacemi
@@ -14,7 +14,7 @@ zkontroluj aktualizace a nainstaluj/aktualizuj. Podrobnosti v README každé slo
 
 ### HADS – rychlá navigace
 - [Zdrojový kód](HADS/hads_new/app/hads/) · [testy](HADS/hads_new/tests/) · [uživatelská dokumentace](HADS/hads_new/README_CS.md)
-- [Všechny instalátory 0.1.0 – 1.7.2](HADS/KE_STAZENI/) · [historie verzí](HADS/HISTORIE.md)
+- [Všechny instalátory 0.1.0 – 1.7.3](HADS/KE_STAZENI/) · [historie verzí](HADS/HISTORIE.md)
 - [Pokyny pro vývoj v Claude Code](HADS/CLAUDE.md) · [sestavení instalátoru](HADS/nastroje/build.sh) · [replay na skutečných datech](HADS/nastroje/replay/)
 
 ### HEDS – rychlá navigace
