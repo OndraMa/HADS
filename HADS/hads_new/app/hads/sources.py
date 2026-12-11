@@ -136,11 +136,14 @@ def inspector_findings(rep, states=None, trace_age=None):
                      f"Automation Inspector: {eid} je nedostupná a používá ji: " + ", ".join(f"„{n}“" for n in names[:6]) + ("…" if len(names) > 6 else ""),
                      {"source": "Automation Inspector", "entity_id": eid, "used_by": names[:30]},
                      "Řeší se jedna příčina – proč je entita nedostupná (zařízení, integrace, síť) – ne každá automatizace zvlášť."))
+    covered = 0
     for kind, cs, it, p in items:
         before = len(p["entities"])
         p["entities"] = [e for e in p["entities"] if e["id"] not in shared]
         p["_filtered"] = p.get("_filtered") or len(p["entities"]) < before
         if not (p["entities"] or p["targets"] or p["compat"] or p["trace_error"] or p["not_loaded"]) and not (it.get("issue_count") and not p.get("_filtered")):
+            if it.get("issue_count"):
+                covered += 1  # zamerne vynechano (filtr, nebo pokryto spolecnym nalezem entity)
             continue
         name = it.get("friendly_name") or it.get("alias") or it.get("entity_id") or it.get("config_id")
         parts = [f"{e['id']} ({e['status']})" for e in p["entities"][:4]] + p["targets"][:2] + p["compat"][:2]
@@ -157,6 +160,7 @@ def inspector_findings(rep, states=None, trace_age=None):
                       "name": name, "enabled": it.get("enabled"), "problems": p, "signals": parts,
                       **({"last_event_ts": p.get("_ev_ts")} if p.get("trace_error") and p.get("_ev_ts") else {})},
                      "Příčinu a opravu dohledá případ (tlačítko Vyšetřit)."))
+    inspector_findings.covered = covered
     return out[:25]
 
 

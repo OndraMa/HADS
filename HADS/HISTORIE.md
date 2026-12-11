@@ -21,5 +21,6 @@
 | 1.6.3 | 3. 12. | Spojení se Supervisorem přes Unix socket (`deprecated_tcp_api_request`), obsazení disku před zálohou, opravy ověřování |
 | 1.7.0 | 3. 12. | **Stabilizace na skutečných datech** (replay snímku HA): vypnuté zařízení = jeden nález, jednorázové důležité chyby z logu, osiřelé entity, filtry Inspectoru a HADocs, přepočet otevřených případů po aktualizaci |
 | 1.7.1 | 8. 12. | Souhrnné nálezy už nehlásí falešný „návrat“, zastaralé pokusy o zálohu bez „Zkusit znovu“ |
+| 1.7.2 | 11. 12. | Jedna nefunkční integrace = jeden nález (iCloud 5 → 1), MA 502 při restartu HA jako informativní, Tailscale adresy, test Inspectoru bez falešné neshody |
 
 Podrobné poznámky od 1.5.4 jsou v [hads_new/README_CS.md](hads_new/README_CS.md).
