@@ -505,8 +505,21 @@ BACKUP_LOG = re.compile(r"backup|Backup|záloh", re.I)
 BACKUP_FAIL = re.compile(r"(error|fail|can.t|cannot|not enough|no space|timeout|abort|exception|removing backup|remove backup|deleted)", re.I)
 
 
+_du_cache = {}
+
+
 def disk_usage():
-    """Co zabira disk (Supervisor /host/disks/default/usage, jako stranka Uloziste). Vraci [(nazev, GB)] serazene sestupne."""
+    """Co zabira disk (Supervisor /host/disks/default/usage, jako stranka Uloziste). Vraci [(nazev, GB)] serazene sestupne.
+    Vypocet na Pi trva i minuty – vysledek se drzi 1 h."""
+    if _du_cache.get("ts") and time.time() - _du_cache["ts"] < 3600:
+        return _du_cache["res"]
+    res = _disk_usage()
+    if res:
+        _du_cache.update(ts=time.time(), res=res)
+    return res
+
+
+def _disk_usage():
     try:
         d = json.loads(probes.get("/host/disks/default/usage", timeout=180)[1])  # max_depth=2 Supervisor odmita; vypocet na Pi trva
         d = d.get("data") or d
@@ -555,6 +568,9 @@ def backup_diag(since_ts=None, log_lines=60):
     if u:
         out["obsazeni_disku"] = [{"co": a, "gb": b} for a, b, _ in u]
         out["potreba_gb"] = backup_need_gb(u)
+        share_gb = next((b for a, b, i in u if str(i).lower() == "share" or str(a).lower() == "share"), 0)
+        if share_gb >= 5:
+            out["share"] = share_scan()
     try:
         j = json.loads(probes.get("/jobs/info", timeout=15)[1])
         jobs = (j.get("data") or j).get("jobs") or []
@@ -600,7 +616,56 @@ def backup_verdict(d):
         return "chyba", "v logu Supervisoru je chyba zálohy: " + errs[-1][-260:]
     if free is not None and float(free) < 2:
         return "místo", f"na disku je jen {free} GB volného místa"
+    need = d.get("potreba_gb")
+    if need and free is not None and float(free) < float(need) * 1.1:
+        top = ", ".join(f"{x['co']} {x['gb']} GB" for x in (d.get("obsazeni_disku") or [])[:5])
+        return "místo", (f"plná záloha by potřebovala asi {need} GB, volno je jen {free} GB – skončila by „No space left“"
+                         + (f"; nejvíc zabírá: {top}" if top else ""))
     return "nejasné", "Supervisor o zálohách nic chybového nezapsal"
+
+
+SHARE = "/share"
+_share_cache = {}
+
+
+def share_scan(root=SHARE, budget_s=90, top=10):
+    """Co zabira /share (slozka je v HADS pripojena jen pro cteni). Projde do hloubky 2 s casovym limitem; vysledek drzi 6 h.
+    Vraci {"folders": [(cesta, GB)], "complete": bool, "files": pocet}."""
+    import os
+    c = _share_cache.get(root)
+    if c and time.time() - c["ts"] < 6 * 3600:
+        return c["res"]
+    if not os.path.isdir(root):
+        return {"error": f"{root} není v HADS připojená (aktualizuj HADS – od 1.7.3 je /share jen pro čtení)"}
+    t0, sizes, files, complete = time.time(), {}, 0, True
+    for dirpath, dirnames, filenames in os.walk(root, onerror=lambda e: None):
+        rel = os.path.relpath(dirpath, root)
+        parts = [] if rel == "." else rel.split(os.sep)
+        key = os.path.join(root, *parts[:2]) if parts else root
+        for f in filenames:
+            try:
+                st = os.lstat(os.path.join(dirpath, f))
+                sizes[key] = sizes.get(key, 0) + st.st_blocks * 512
+                if len(parts) >= 1:
+                    k1 = os.path.join(root, parts[0])
+                    if k1 != key:
+                        sizes[k1] = sizes.get(k1, 0) + st.st_blocks * 512
+                files += 1
+            except OSError:
+                pass
+        if time.time() - t0 > budget_s:
+            complete = False
+            break
+    lvl1 = sorted(((k, v) for k, v in sizes.items() if k.count(os.sep) == root.rstrip(os.sep).count(os.sep) + 1 and v > 50e6),
+                  key=lambda x: -x[1])
+    rows = [(k, round(v / 1e9, 2)) for k, v in lvl1[:top]]
+    sub = []
+    for k, _ in lvl1[:2]:  # uvnitr dvou nejvetsich slozek
+        sub += sorted(((s2, round(v / 1e9, 2)) for s2, v in sizes.items()
+                       if s2.startswith(k + os.sep) and s2.count(os.sep) == k.count(os.sep) + 1 and v > 50e6), key=lambda x: -x[1])[:4]
+    res = {"folders": rows, "inside": sub, "complete": complete, "files": files}
+    _share_cache[root] = {"ts": time.time(), "res": res}
+    return res
 
 
 class BackupFull(A):
@@ -806,7 +871,113 @@ class AutomationCreate(A):
         return writer.service("automation", "reload")
 
 
-GENERIC = (HaService, WsAdmin, OptionsFlow, RepairFixFlow, SupervisorSuggestion, LoggerDebug, RecorderPurgeEntities, BackupFull, AutomationCreate)
+# ---------------------------------------------------------------------------
+# Hromadne prirazeni oblasti zarizenim (jedno schvaleni, nahled celeho seznamu, vraceni na puvodni stav).
+PERSONAL = re.compile(r"iphone|ipad|watch|airpods|sluch|telefon|phone|pixel|galaxy|macbook|tablet", re.I)
+
+
+def infer_areas(g):
+    """Pro zarizeni bez oblasti odhadne oblast z (1) nadrazeneho zarizeni (ZHA podzarizeni „Kanal N“ = stejna IEEE adresa,
+    via_device), (2) nazvu entit/zarizeni, ktery obsahuje nazev nebo alias oblasti. Vraci (navrhy, nejasna, osobni)."""
+    from .context import fold
+    areas = {}
+    for aid, a in (getattr(g, "area_full", {}) or {}).items():
+        names = [a.get("name") or ""] + list(a.get("aliases") or [])
+        areas[aid] = [fold(n) for n in names if n]
+    by_ident = {}
+    for d in g.devices.values():
+        for i in d.get("identifiers") or []:
+            if isinstance(i, (list, tuple)) and len(i) == 2:
+                by_ident[(i[0], str(i[1]))] = d
+
+    def area_from_text(txt):
+        t = " " + " ".join(fold(txt).replace("_", " ").split()) + " "
+        hits = [aid for aid, ns in areas.items() if any(n and (" " + n + " ") in t or (len(n) >= 5 and (" " + n[:-1]) in t) for n in ns)]
+        return hits[0] if len(hits) == 1 else None
+
+    out, unclear, personal = [], [], []
+    for d in g.devices.values():
+        if d.get("area_id") or d.get("entry_type") == "service" or d.get("disabled_by"):
+            continue
+        name = g.dev_name(d)
+        if PERSONAL.search(f"{name} {d.get('model') or ''}"):
+            personal.append(name)
+            continue
+        parent = g.devices.get(d.get("via_device_id") or "")
+        if not parent:
+            for i in d.get("identifiers") or []:
+                if isinstance(i, (list, tuple)) and len(i) == 2 and "-" in str(i[1]):
+                    parent = by_ident.get((i[0], str(i[1]).rsplit("-", 1)[0]))
+                    if parent:
+                        break
+        ents = [e for e, x in g.entities.items() if x.get("device_id") == d["id"]]
+        ent_area = area_from_text(" ".join([name] + ents + [g.name(e) for e in ents]))
+        par_area = (parent or {}).get("area_id")
+        aid, why = None, ""
+        if ent_area and par_area and ent_area != par_area:
+            aid, why = ent_area, f"entita {ents[0] if ents else ''} ovládá místnost {g.areas.get(ent_area)} (vypínač je v {g.areas.get(par_area)})"
+        elif ent_area:
+            aid, why = ent_area, f"název entity/zařízení obsahuje „{g.areas.get(ent_area)}“"
+        elif par_area:
+            aid, why = par_area, f"je součástí zařízení {g.dev_name(parent)} v oblasti {g.areas.get(par_area)}"
+        label = f"{name} ({ents[0]})" if ents else name
+        if aid:
+            out.append({"device_id": d["id"], "area_id": aid, "name": label, "area": g.areas.get(aid), "why": why})
+        else:
+            unclear.append(label)
+    return out, unclear, personal
+
+
+class DevicesAreaBulk(A):
+    id, label, risk, tool = "devices_area_bulk", "Přiřadit oblasti zařízením", "low", "registr zařízení (WebSocket)"
+    doc = ("Hromadně nastaví oblast zařízením bez oblasti. params: {assign: [{device_id, area_id, name?, why?}]}. "
+           "Mění jen zařízení, která oblast nemají; vrácení nastaví oblast zpět na prázdnou.")
+
+    def validate(self, p, g=None):
+        rows = p.get("assign") or []
+        if not isinstance(rows, list) or not rows or len(rows) > 60:
+            raise ValueError("seznam přiřazení je prázdný nebo příliš dlouhý")
+        if g is not None:
+            for r in rows:
+                d = g.devices.get(r.get("device_id"))
+                if not d:
+                    raise ValueError(f"zařízení {r.get('device_id')} neexistuje")
+                if r.get("area_id") not in g.areas:
+                    raise ValueError(f"oblast {r.get('area_id')} neexistuje")
+                if d.get("area_id"):
+                    raise ValueError(f"zařízení {g.dev_name(d)} už oblast má – HADS ji nepřepisuje")
+        return {"assign": [{k: r.get(k) for k in ("device_id", "area_id", "name", "area", "why")} for r in rows]}
+
+    def describe(self, p):
+        return f"Přiřadit oblast {len(p['assign'])} zařízením"
+
+    def preview(self, p):
+        return self.describe(p) + "\n\n" + "\n".join(f"• {r.get('name') or r['device_id']} → {r.get('area') or r['area_id']}"
+                                                     + (f"   ({r['why']})" if r.get("why") else "") for r in p["assign"])
+
+    def snapshot(self, p):
+        cur = {d.get("id"): d.get("area_id") for d in (_ws_read("config/device_registry/list") or [])}
+        return {"old": {r["device_id"]: cur.get(r["device_id"]) for r in p["assign"]}}
+
+    def execute(self, p):
+        done = []
+        for r in p["assign"]:
+            writer.ws("config/device_registry/update", {"device_id": r["device_id"], "area_id": r["area_id"]})
+            done.append(r["device_id"])
+        return {"updated": len(done)}
+
+    def verify(self, p):
+        cur = {d.get("id"): d.get("area_id") for d in (_ws_read("config/device_registry/list") or [])}
+        bad = [r.get("name") or r["device_id"] for r in p["assign"] if cur.get(r["device_id"]) != r["area_id"]]
+        return (not bad), ("všechna zařízení mají oblast" if not bad else "oblast se nenastavila u: " + ", ".join(bad[:5]))
+
+    def rollback(self, p, snap):
+        for did, old in (snap or {}).get("old", {}).items():
+            writer.ws("config/device_registry/update", {"device_id": did, "area_id": old})
+        return {"restored": len((snap or {}).get("old", {}))}
+
+
+GENERIC = (HaService, WsAdmin, OptionsFlow, RepairFixFlow, SupervisorSuggestion, LoggerDebug, RecorderPurgeEntities, BackupFull, AutomationCreate, DevicesAreaBulk)
 
 
 from . import actions as _actions  # noqa: E402

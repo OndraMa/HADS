@@ -22,5 +22,6 @@
 | 1.7.0 | 3. 12. | **Stabilizace na skutečných datech** (replay snímku HA): vypnuté zařízení = jeden nález, jednorázové důležité chyby z logu, osiřelé entity, filtry Inspectoru a HADocs, přepočet otevřených případů po aktualizaci |
 | 1.7.1 | 8. 12. | Souhrnné nálezy už nehlásí falešný „návrat“, zastaralé pokusy o zálohu bez „Zkusit znovu“ |
 | 1.7.2 | 11. 12. | Jedna nefunkční integrace = jeden nález (iCloud 5 → 1), MA 502 při restartu HA jako informativní, Tailscale adresy, test Inspectoru bez falešné neshody |
+| 1.7.3 | 11. 12. | Hromadné přiřazení oblastí zařízením s odvozením (ZHA kanály, názvy entit), záloha: důvod podle místa i bez logu, sken `/share` jen pro čtení |
 
 Podrobné poznámky od 1.5.4 jsou v [hads_new/README_CS.md](hads_new/README_CS.md).

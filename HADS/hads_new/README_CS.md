@@ -1,4 +1,4 @@
-# HADS 1.7.2
+# HADS 1.7.3
 
 Diagnostický první důstojník pro Home Assistant OS (Raspberry Pi 4, 2 GB). Čistý Python bez závislostí.
 
@@ -116,3 +116,10 @@ Prošlo proti snímku skutečného HA (840 entit, 157 zařízení, 61 integrací
 - Music Assistant (a jiné aplikace): chyby 502 při připojení k HA během jeho restartu jsou jeden informativní nález, ne dvě „opakované chyby“.
 - Chyby HTTP z adres Tailscale (100.64–100.127.x.x) HADS pozná a vysvětlí jako tvoje zařízení přes Tailscale.
 - Test Automation Inspectoru počítá i položky, které HADS záměrně vynechal (tlačítka, vypnuté automatizace) – už nehlásí falešnou neshodu.
+
+## 1.7.3
+- **Oblasti zařízení:** u hlášení „zařízení bez oblasti“ (HADocs) HADS sám odvodí oblast – kanály vypínačů Zigbee („Kanál 1/2/3“) podle
+  nadřazeného vypínače, ostatní podle názvu jejich entit (u kanálu, který ovládá jinou místnost, podle té místnosti) – a navrhne jednu
+  akci `devices_area_bulk` pro všechna zařízení najednou (náhled celého seznamu, vratné). Telefony a hodinky vynechá, nejasná vypíše.
+- **Záloha:** důvod „nevznikne – málo místa“ HADS pozná i bez chyby v logu (podle potřebného a volného místa). Nově vidí do `/share`
+  (připojeno jen pro čtení) a ukáže, které složky zabírají nejvíc. Do `/share` nic nezapisuje.

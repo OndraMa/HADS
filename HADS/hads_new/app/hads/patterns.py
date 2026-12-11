@@ -531,13 +531,20 @@ def diagnose_incident(inc, g=None, extra=None):
             if kind in ("chyba", "smazána", "místo", "běží"):
                 fix = {"chyba": ["Oprav příčinu z logu (často: aplikace, kterou nejde zálohovat – zastav ji nebo ji vynech; málo místa) a zálohu spusť znovu."],
                        "smazána": ["Zkontroluj retenci HABS / jiného nástroje: nesmí mazat plné zálohy Supervisoru (nebo ať jednu nejnovější nechá)."],
-                       "místo": ["Podívej se, co zabírá disk (Nastavení → Systém → Úložiště) – plná záloha balí všechno kromě starých záloh, "
+                       "místo": ([("Ve složce /share nejvíc zabírá: " + ", ".join(f"{p} {gb} GB" for p, gb in (d.get("share") or {}).get("folders", [])[:6])
+                                  + ((" – uvnitř: " + ", ".join(f"{p} {gb} GB" for p, gb in (d.get("share") or {}).get("inside", [])[:4]))
+                                     if (d.get("share") or {}).get("inside") else "")
+                                  + ("" if (d.get("share") or {}).get("complete", True) else " (procházení nedoběhlo celé – skutečnost může být víc)")
+                                  + ". Rozhodni, co z toho je potřeba; HADS do /share nezapisuje.")]
+                                 if (d.get("share") or {}).get("folders") else []) +
+                                ["Podívej se, co zabírá disk (Nastavení → Systém → Úložiště) – plná záloha balí všechno kromě starých záloh, "
                                  "takže potřebuje volné místo zhruba jako data HA + aplikací + share + media.",
                                  "Velké složky media/share přesuň mimo Pi (síťové úložiště) nebo smaž; HADS je sám nemaže.",
                                  "Pak spusť plnou zálohu znovu (varianta bez databáze je menší)."],
                        "běží": ["Počkej na dokončení; HADS pak hlášení znovu zkontroluje."]}[kind]
-                out.append(H(f"Plná záloha Supervisoru nevznikla: {why}", "vysoká",
-                             (d.get("log_chyby") or [])[-4:] + [f"plných záloh: {d.get('plnych')}, volné místo: {(d.get('disk') or {}).get('free_gb')} GB"],
+                out.append(H((f"Plná záloha Supervisoru nevznikne: {why}" if kind == "místo" else f"Plná záloha Supervisoru nevznikla: {why}"), "vysoká",
+                             (d.get("log_chyby") or [])[-4:] + [f"plných záloh: {d.get('plnych')}, volné místo: {(d.get('disk') or {}).get('free_gb')} GB"]
+                             + [f"/share: {p} {gb} GB" for p, gb in ((d.get("share") or {}).get("folders") or [])[:5]],
                              [], fix, "v seznamu záloh je nová plná záloha a Supervisor hlášení odstraní"))
         out.append(H("Supervisor nemá žádnou aktuální PLNOU zálohu. Archivy HABS ani částečné zálohy Supervisor nezapočítává, "
                      "proto hlášení vzniká i když HABS zálohuje.", "vysoká",
@@ -757,6 +764,20 @@ def diagnose_incident(inc, g=None, extra=None):
                      ["HADocs → Overview → Retry scan; podrobnosti v HADocs → Logs.",
                       "Pokud selhává opakovaně, je to chyba HADocs (rc verze) – nahlas ji autorovi na GitHubu s logem skenu."],
                      "další sken skončí kódem 0"))
+    elif key.startswith("hadocs:") and g is not None and _re.search(r"missing an area|missing_area|bez oblasti", inc["title"] + str(ev.get("category") or ""), _re.I):
+        from .generic import infer_areas
+        rows, unclear, personal = infer_areas(g)
+        out.append(H(f"{len(rows) + len(unclear) + len(personal)} zařízení nemá oblast. U {len(rows)} z nich HADS oblast odvodil "
+                     "z nadřazeného zařízení (např. kanály vypínačů Zigbee) nebo z názvu jejich entit.", "vysoká",
+                     [f"{r['name']} → {r['area']} ({r['why']})" for r in rows[:8]]
+                     + ([f"bez jasné oblasti: {', '.join(unclear[:6])}"] if unclear else [])
+                     + ([f"osobní zařízení (oblast nepotřebují): {', '.join(personal[:5])}"] if personal else []),
+                     [P("devices_area_bulk", {"assign": rows},
+                        f"Nastaví oblast {len(rows)} zařízením najednou (náhled ukáže celý seznam). Vratné – oblast se dá vrátit na prázdnou.")]
+                     if rows else [],
+                     ([f"Zbývající ({', '.join(unclear[:6])}) přiřaď ručně: Nastavení → Zařízení → zařízení → tužka → Oblast."] if unclear else [])
+                     + (["Telefony a hodinky oblast nepotřebují; v HADocs je můžeš ignorovat."] if personal else []),
+                     "HADocs při dalším skenu hlásí méně zařízení bez oblasti"))
     elif key.startswith("hadocs:"):
         ents = ev.get("affected_entities") or []
         out.append(H(inc["title"].replace("HADocs: ", "") + (f" – příčina podle HADocs: {ev['root_cause']}" if ev.get("root_cause") else "") + ".",

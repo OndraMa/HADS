@@ -1,5 +1,5 @@
 name: "HADS"
-version: "1.7.2"
+version: "1.7.3"
 slug: hads_new
 description: "Diagnostický první důstojník pro Home Assistant - najde příčinu, navrhne a po schválení provede opravu."
 arch:
@@ -16,6 +16,8 @@ hassio_role: manager
 homeassistant_api: true
 map:
   - type: homeassistant_config
+    read_only: true
+  - type: share
     read_only: true
 options:
   interval_min: 30
