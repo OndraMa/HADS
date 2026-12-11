@@ -287,6 +287,12 @@ def diagnose_incident(inc, g=None, extra=None):
                          [str(ev.get("message"))[:200]], [],
                          ["HA-MCP (aplikace) → Configuration → enable_security_policy_tool vypnout → Restart aplikace. HADS ho nepotřebuje."],
                          "varování v logu po restartu HA-MCP zmizí"))
+        elif kind == "http_client" and ev.get("tailscale"):
+            out.append(H(f"Chyby požadavků přicházejí z {arg}, tj. z tvého zařízení připojeného přes Tailscale – přerušená spojení aplikace "
+                         "(uspání telefonu, přepnutí Wi-Fi/LTE). Pro funkci HA neškodné.", "vysoká",
+                         [str(ev.get("message"))[:160], f"výskytů {ev.get('count')}", "adresa z rozsahu Tailscale 100.64.0.0/10"], [],
+                         ["V aplikaci Tailscale zjistíš, které zařízení má tuto adresu. Pokud je to tvoje, nález označ jako očekávaný."],
+                         "chyby z této adresy ustanou"))
         elif kind == "http_client":
             out.append(H(f"Home Assistant hlásí chyby požadavků z adresy {arg}. Obvykle jde o klienta, který přerušil spojení "
                          "(prohlížeč, aplikace, panel) – pro funkci HA to nevadí.", "střední",

@@ -264,8 +264,11 @@ def test_inspector(t):
         f = sources.inspector_findings(o)
         summ = o.get("summary") if isinstance(o.get("summary"), dict) else {}
         att = next((v for k, v in summ.items() if isinstance(v, int) and re.search(r"attention|issue|problem", k, re.I)), None)
-        ok = True if att is None or att == len(f) else "warn"
-        return (f"HADS vyčetl {len(f)} položek s problémem" + (f", Inspector uvádí {att}" if att is not None else "") + ": " +
+        cov = getattr(sources.inspector_findings, "covered", 0)
+        # zamerne vynechane polozky (tlacitka s „unknown“, zakazane entity ve vypnutych automatizacich, spolecny nalez entity) se pocitaji
+        ok = True if att is None or len(f) <= att <= len(f) + cov + sum(1 for x in f if x["key"].startswith("inspector_unavail:")) * 50 else "warn"
+        return (f"HADS vyčetl {len(f)} položek s problémem" + (f", {cov} záměrně vynechal nebo sloučil" if cov else "")
+                + (f", Inspector uvádí {att}" if att is not None else "") + ": " +
                 "; ".join(x["title"] for x in f[:3]) + f" | struktura položky: {sources.inspector_sample(o)}"), ok
     t.add("Převod hlášení na nálezy", "obecné čtení hlášení Inspectoru", "počet souhlasí s Inspectorem (pokud ho uvádí)", attention)
 

@@ -15,6 +15,11 @@ def F(key, title, sev, what, evidence, hint):
     return {"key": key, "title": title, "severity": sev, "what": what, "evidence": evidence, "hint": hint}
 
 
+import re as _re0
+HA_RESTART_502 = _re0.compile(r"\b502\b.{0,80}(supervisor/core|/api/websocket|core/websocket)|(WSServerHandshakeError|SetupFailedError): 502", _re0.I)
+TAILSCALE = _re0.compile(r"^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.")  # 100.64.0.0/10 (CGNAT, Tailscale)
+
+
 def _short_err(ex):
     """Kratky rozlisujici popis chyby do nadpisu (aby dve ruzne chyby stejne aplikace nevypadaly stejne)."""
     import re as _r
@@ -56,11 +61,60 @@ def _syslog_signals(top):
             arg = m.group(1)
             if kind == "http_client" and (t.get("count") or 0) < 3:
                 continue
+            if kind == "http_client" and TAILSCALE.match(arg):
+                out.append(F(f"log:{kind}:{h8(arg)}", f"Chyby HTTP požadavků ze zařízení v Tailscale ({arg})", "info",
+                             "Adresa 100.64–100.127.x.x patří do sítě Tailscale – je to některé tvoje zařízení připojené přes Tailscale "
+                             "(telefon, počítač). Chyby jsou obvykle přerušená spojení aplikace při přepnutí sítě nebo uspání; pro HA neškodné.",
+                             {"logger": t.get("name"), "message": t.get("message"), "count": t.get("count"), "last": t.get("last"), "arg": arg,
+                              "tailscale": True}, "Které zařízení to je, ukáže aplikace Tailscale (seznam zařízení a jejich adres)."))
+                break
             out.append(F(f"log:{kind}:{h8(arg)}", title.format(arg), sev, what,
                          {"logger": t.get("name"), "message": t.get("message"), "count": t.get("count"), "last": t.get("last"), "arg": arg,
                           "exc": t.get("exc")}, ""))
             break
     return out
+
+
+def _fold_failing_entries(out):
+    """Jedna nefunkcni integrace = jeden nalez. Nedostupna zarizeni teto integrace, hlaseni HADocs o integraci a chyby 401
+    se pripoji k nalezu integrace (nebo k hlaseni „vyzaduje nove prihlaseni“, pokud ho HA ma), misto aby byly samostatne."""
+    import re as _r
+    entries = {f["evidence"].get("entry_id"): f for f in out if f["key"].startswith("entry:") and isinstance(f.get("evidence"), dict)}
+    if not entries:
+        return out
+    doms = {}
+    for eid, f in entries.items():
+        doms.setdefault(f["evidence"].get("domain"), []).append(eid)
+    primary = dict(entries)
+    for f in out:  # hlaseni o novem prihlaseni je akcni (tlacitko Prenastavit) – ma prednost
+        if f["key"].startswith("repair:"):
+            for eid in entries:
+                if eid and eid in f["key"]:
+                    primary[eid] = f
+    related, drop = {}, set()
+    for f in out:
+        k, ev = f["key"], f.get("evidence") if isinstance(f.get("evidence"), dict) else {}
+        target = None
+        if k.startswith("device_unavail:") and ev.get("entry") in entries:
+            target = ev["entry"]
+        elif k.startswith("hadocs:"):
+            d = next((d for d in doms if d and _r.search(rf"\b{_r.escape(d)}\b", f["title"], _r.I)), None)
+            target = doms[d][0] if d and len(doms[d]) == 1 else None
+        elif k.startswith("log:auth401:") and ev.get("arg") in doms and len(doms[ev["arg"]]) == 1:
+            target = doms[ev["arg"]][0]
+        elif k.startswith("entry:") and primary.get(ev.get("entry_id")) is not f:
+            target = ev.get("entry_id")
+        if target:
+            related.setdefault(target, []).append(f["title"])
+            drop.add(id(f))
+    for eid, titles in related.items():
+        p = primary[eid]
+        p["what"] = (p["what"] + " Stejná příčina má i tyto projevy: " + "; ".join(titles[:6]) + ".")[:900]
+        p["evidence"] = dict(p.get("evidence") or {}, related=titles)
+        if entries[eid] is not p:
+            p["evidence"]["entry_state"] = entries[eid]["evidence"].get("state")
+            p["evidence"]["entry_reason"] = entries[eid]["evidence"].get("reason")
+    return [f for f in out if id(f) not in drop]
 
 
 def derive(results, sysinfo, held=()):
@@ -85,7 +139,17 @@ def derive(results, sysinfo, held=()):
                          {"slug": d["slug"], "state": d.get("state")},
                          "Zjisti, kdy se zastavila: příčinu může ukázat paměť (OOM) nebo restart Supervisoru."))
         log = d.get("log") or {}
+        restart_noise = False
         for g in log.get("top", [])[:3]:
+            if g["level"] == "ERROR" and g["count"] >= 3 and HA_RESTART_502.search(str(g["example"])):
+                # aplikace se pripojuje k HA pres Supervisor a HA se zrovna restartoval (502) – jeden informativni nalez za aplikaci
+                if not restart_noise and d.get("state") == "started":
+                    out.append(F(f"addon_restart502:{d['slug']}", f"{r['label']}: odmítnuté spojení s HA během jeho restartu", "info",
+                                 "Aplikace se připojovala k Home Assistantu přes Supervisor ve chvíli, kdy se HA restartoval nebo aktualizoval "
+                                 f"(HTTP 502). Aplikace běží – po startu HA se připojila znovu. Řádky zmizí, až je v logu přepíšou novější.",
+                                 {"slug": d["slug"], "example": g["example"], "count": g["count"]}, "Závada to není, pokud aplikace funguje."))
+                restart_noise = True
+                continue
             if g["level"] == "ERROR" and g["count"] >= 3:
                 out.append(F(f"addon_log:{d['slug']}:{h8(g['fp'])}",
                              f"Opakovaná chyba v aplikaci {r['label']}: {_short_err(g['example'])}", "low",
@@ -119,7 +183,8 @@ def derive(results, sysinfo, held=()):
                 out.append(F(f"device_unavail:{g['device_id']}", f"Nedostupné zařízení {g['name'] or g['device_id']} ({len(g['entities'])} entit)", "low",
                              "Všechny entity zařízení jsou nedostupné – jde o jedno zařízení (vypnuté, odpojené nebo mimo dosah), ne o několik závad."
                              + (" U televize nebo reproduktoru je to běžné, když je vypnutý." if media else ""),
-                             {"device_id": g["device_id"], "entities": g["entities"], "platform": g.get("platform"), "model": g.get("model")},
+                             {"device_id": g["device_id"], "entities": g["entities"], "platform": g.get("platform"), "model": g.get("model"),
+                              "entry": g.get("entry")},
                              "Pokud je zařízení vypnuté záměrně, označ nález jako očekávaný – platí pro celé zařízení."))
             for x in d["unavailable"][:20]:
                 if x["entity_id"] in grouped:
@@ -196,7 +261,7 @@ def coverage(results):
     addons_read = {r["key"][6:] for r in results if r["key"].startswith("addon:") and r.get("state") == "ok"}
 
     def covered(key):
-        if key.startswith(("addon_stopped:", "addon_log:", "addon_mem:")):
+        if key.startswith(("addon_stopped:", "addon_log:", "addon_mem:", "addon_restart502:")):
             slug = key.split(":")[1]
             return "addons" in ok and (key.startswith("addon_stopped:") or slug in addons_read)
         for pre, src in SOURCE_OF:

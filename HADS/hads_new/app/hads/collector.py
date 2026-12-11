@@ -40,7 +40,7 @@ def _group_unavailable(results, ctx):
         bad = [k for k in live if sm[k]["s"] == "unavailable"]
         if len(lst) >= 2 and len(bad) == len(live):
             full.append({"device_id": did, "name": (dev.get(did) or {}).get("n"), "model": (dev.get(did) or {}).get("m"),
-                         "entities": sorted(lst), "platform": (ent.get(lst[0]) or {}).get("p")})
+                         "entities": sorted(lst), "platform": (ent.get(lst[0]) or {}).get("p"), "entry": (ent.get(lst[0]) or {}).get("e")})
     st["detail"]["devices_unavailable"] = full
 
 
@@ -88,4 +88,4 @@ def run(store, who="", progress=None):
         results.append({"key": "tool_data", "group": "zaklad", "label": "Data z nástrojů", "state": "ok", "http_status": None, "ms": 0,
                         "summary": f"{len(extra)} nálezů z nástrojů", "detail": data})
     snap = sysinfo.snapshot()
-    return started, results, findings.derive(results, snap, _open_keys(store)) + extra
+    return started, results, findings._fold_failing_entries(findings.derive(results, snap, _open_keys(store)) + extra)

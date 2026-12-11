@@ -1,4 +1,4 @@
-# HADS 1.7.1
+# HADS 1.7.2
 
 Diagnostický první důstojník pro Home Assistant OS (Raspberry Pi 4, 2 GB). Čistý Python bez závislostí.
 
@@ -109,3 +109,10 @@ Prošlo proti snímku skutečného HA (840 entit, 157 zařízení, 61 integrací
 ## 1.7.1
 - Souhrnné nálezy (hromadně nedostupné entity po restartu HA, Inspector, HADocs) už po opravě jedné entity nehlásí „závada se vrátila“.
 - Když na disku není místo pro plnou zálohu, staré pokusy o zálohu se označí jako zastaralé (bez „Zkusit znovu“).
+
+## 1.7.2
+- Jedna nefunkční integrace = jeden nález: nedostupná zařízení té integrace, hlášení HADocs o ní a chyby 401 se připojí k nálezu
+  integrace (nebo k hlášení „vyžaduje nové přihlášení“). Příklad: iCloud dřív dělal 5 nálezů, teď jeden.
+- Music Assistant (a jiné aplikace): chyby 502 při připojení k HA během jeho restartu jsou jeden informativní nález, ne dvě „opakované chyby“.
+- Chyby HTTP z adres Tailscale (100.64–100.127.x.x) HADS pozná a vysvětlí jako tvoje zařízení přes Tailscale.
+- Test Automation Inspectoru počítá i položky, které HADS záměrně vynechal (tlačítka, vypnuté automatizace) – už nehlásí falešnou neshodu.
